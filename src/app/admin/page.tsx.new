@@ -1,0 +1,1493 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuthStore } from '@/stores/auth';
+import { useProductStore } from '@/stores/product';
+import { useSalesStore } from '@/stores/sales';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { 
+  Users, 
+  Package, 
+  DollarSign, 
+  TrendingUp, 
+  ShoppingCart,
+  Settings,
+  UserPlus,
+  PackagePlus,
+  Scan,
+  Edit,
+  Trash2,
+  Shield,
+  Save,
+  Plus,
+  ChevronRight,
+  Eye,
+  Search,
+  AlertCircle,
+  Tag
+} from 'lucide-react';
+import { Product, Category, User, Sale } from '@/types';
+
+export default function AdminPage() {
+  const router = useRouter();
+  const { user, isAuthenticated } = useAuthStore();
+  const { products, categories, addProduct, updateProduct, deleteProduct, setCategories } = useProductStore();
+  const { sales, getTotalSales, getTopProducts, getTodaysSales } = useSalesStore();
+
+  // State for dialogs
+  const [isAddProductOpen, setIsAddProductOpen] = useState(false);
+  const [isEditProductOpen, setIsEditProductOpen] = useState(false);
+  const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
+  const [isEditCategoryOpen, setIsEditCategoryOpen] = useState(false);
+  const [isAddUserOpen, setIsAddUserOpen] = useState(false);
+  const [isEditUserOpen, setIsEditUserOpen] = useState(false);
+  
+  // Form states
+  const [productForm, setProductForm] = useState({
+    id: '',
+    name: '',
+    description: '',
+    sku: '',
+    barcode: '',
+    categoryId: '',
+    basePrice: 0,
+    taxRate: 0,
+    minStock: 0,
+    maxStock: 0,
+    unit: 'pcs',
+    isActive: true,
+    imageUrl: '',
+  });
+
+  const [categoryForm, setCategoryForm] = useState({
+    id: '',
+    name: '',
+    color: '#3B82F6',
+    icon: '',
+    sortOrder: 0,
+    isActive: true
+  });
+
+  const [userForm, setUserForm] = useState({
+    id: '',
+    name: '',
+    email: '',
+    role: 'CASHIER' as 'ADMIN' | 'MANAGER' | 'CASHIER',
+    branchId: '',
+    isActive: true,
+    password: '',
+    confirmPassword: ''
+  });
+
+  // Selected items for editing
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  
+  // Search state
+  const [productSearch, setProductSearch] = useState('');
+  const [categorySearch, setCategorySearch] = useState('');
+  const [userSearch, setUserSearch] = useState('');
+
+  // Mock users for demo
+  const [users, setUsers] = useState<User[]>([
+    {
+      id: '1',
+      email: 'admin@pos.com',
+      name: 'Admin User',
+      role: 'ADMIN',
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    },
+    {
+      id: '2',
+      email: 'manager@pos.com',
+      name: 'Manager User',
+      role: 'MANAGER',
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    },
+    {
+      id: '3',
+      email: 'cashier@pos.com',
+      name: 'Cashier User',
+      role: 'CASHIER',
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    }
+  ]);
+
+  // Dashboard stats
+  const [dashboardStats, setDashboardStats] = useState({
+    totalSales: 0,
+    todaySales: 0,
+    totalProducts: 0,
+    totalCategories: 0,
+    totalUsers: 0,
+    topProducts: [] as {product: Product, quantity: number, revenue: number}[]
+  });
+
+  // Check authentication
+  useEffect(() => {
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
+
+    if (user?.role !== 'ADMIN') {
+      router.push('/pos');
+      return;
+    }
+  }, [isAuthenticated, user, router]);
+
+  // Load dashboard stats
+  useEffect(() => {
+    const todaysSales = getTodaysSales();
+    setDashboardStats({
+      totalSales: getTotalSales(),
+      todaySales: todaysSales.reduce((sum, sale) => sum + sale.total, 0),
+      totalProducts: products.length,
+      totalCategories: categories.length,
+      totalUsers: users.length,
+      topProducts: getTopProducts(5)
+    });
+  }, [getTotalSales, getTodaysSales, products, categories, users, getTopProducts]);
+
+  // Generate barcode
+  const generateBarcode = () => {
+    const timestamp = Date.now().toString();
+    const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+    setProductForm({...productForm, barcode: `POS${timestamp.slice(-6)}${random}`});
+  };
+
+  // Product handlers
+  const handleProductSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const newProduct: Product = {
+      id: productForm.id || Date.now().toString(),
+      name: productForm.name,
+      description: productForm.description,
+      barcode: productForm.barcode,
+      sku: productForm.sku || `SKU-${Date.now().toString().slice(-6)}`,
+      categoryId: productForm.categoryId,
+      category: categories.find(c => c.id === productForm.categoryId) || categories[0],
+      basePrice: Number(productForm.basePrice),
+      taxRate: Number(productForm.taxRate),
+      minStock: Number(productForm.minStock),
+      maxStock: Number(productForm.maxStock),
+      unit: productForm.unit,
+      isActive: productForm.isActive,
+      imageUrl: productForm.imageUrl,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    
+    if (productForm.id) {
+      updateProduct(productForm.id, newProduct);
+      setIsEditProductOpen(false);
+    } else {
+      addProduct(newProduct);
+      setIsAddProductOpen(false);
+    }
+    
+    setProductForm({
+      id: '',
+      name: '',
+      description: '',
+      sku: '',
+      barcode: '',
+      categoryId: '',
+      basePrice: 0,
+      taxRate: 0,
+      minStock: 0,
+      maxStock: 0,
+      unit: 'pcs',
+      isActive: true,
+      imageUrl: '',
+    });
+  };
+  
+  const editProduct = (product: Product) => {
+    setSelectedProduct(product);
+    setProductForm({
+      id: product.id,
+      name: product.name,
+      description: product.description || '',
+      sku: product.sku,
+      barcode: product.barcode || '',
+      categoryId: product.categoryId,
+      basePrice: product.basePrice,
+      taxRate: product.taxRate,
+      minStock: product.minStock,
+      maxStock: product.maxStock || 0,
+      unit: product.unit,
+      isActive: product.isActive,
+      imageUrl: product.imageUrl || '',
+    });
+    setIsEditProductOpen(true);
+  };
+  
+  const confirmDeleteProduct = (id: string) => {
+    if (window.confirm('Are you sure you want to delete this product?')) {
+      deleteProduct(id);
+    }
+  };
+  
+  // Category handlers
+  const handleCategorySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const newCategory: Category = {
+      id: categoryForm.id || Date.now().toString(),
+      name: categoryForm.name,
+      color: categoryForm.color,
+      icon: categoryForm.icon,
+      sortOrder: categoryForm.sortOrder,
+      isActive: categoryForm.isActive,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    
+    const updatedCategories = categoryForm.id
+      ? categories.map(c => c.id === categoryForm.id ? newCategory : c)
+      : [...categories, newCategory];
+    
+    setCategories(updatedCategories);
+    
+    if (categoryForm.id) {
+      setIsEditCategoryOpen(false);
+    } else {
+      setIsAddCategoryOpen(false);
+    }
+    
+    setCategoryForm({
+      id: '',
+      name: '',
+      color: '#3B82F6',
+      icon: '',
+      sortOrder: 0,
+      isActive: true
+    });
+  };
+  
+  const editCategory = (category: Category) => {
+    setSelectedCategory(category);
+    setCategoryForm({
+      id: category.id,
+      name: category.name,
+      color: category.color,
+      icon: category.icon || '',
+      sortOrder: category.sortOrder,
+      isActive: category.isActive
+    });
+    setIsEditCategoryOpen(true);
+  };
+  
+  const deleteCategory = (id: string) => {
+    if (window.confirm('Are you sure you want to delete this category?')) {
+      const updatedCategories = categories.filter(c => c.id !== id);
+      setCategories(updatedCategories);
+    }
+  };
+  
+  // User handlers
+  const handleUserSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const newUser: User = {
+      id: userForm.id || Date.now().toString(),
+      name: userForm.name,
+      email: userForm.email,
+      role: userForm.role,
+      isActive: userForm.isActive,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    
+    if (userForm.id) {
+      const updatedUsers = users.map(u => u.id === userForm.id ? newUser : u);
+      setUsers(updatedUsers);
+      setIsEditUserOpen(false);
+    } else {
+      setUsers([...users, newUser]);
+      setIsAddUserOpen(false);
+    }
+    
+    setUserForm({
+      id: '',
+      name: '',
+      email: '',
+      role: 'CASHIER',
+      branchId: '',
+      isActive: true,
+      password: '',
+      confirmPassword: ''
+    });
+  };
+  
+  const editUser = (user: User) => {
+    setSelectedUser(user);
+    setUserForm({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      branchId: user.branchId || '',
+      isActive: user.isActive,
+      password: '',
+      confirmPassword: ''
+    });
+    setIsEditUserOpen(true);
+  };
+  
+  const deleteUser = (id: string) => {
+    if (window.confirm('Are you sure you want to delete this user?')) {
+      const updatedUsers = users.filter(u => u.id !== id);
+      setUsers(updatedUsers);
+    }
+  };
+
+  // Filter functions
+  const filteredProducts = products.filter(product => 
+    product.name.toLowerCase().includes(productSearch.toLowerCase()) ||
+    (product.description && product.description.toLowerCase().includes(productSearch.toLowerCase())) ||
+    (product.barcode && product.barcode.toLowerCase().includes(productSearch.toLowerCase())) ||
+    product.sku.toLowerCase().includes(productSearch.toLowerCase())
+  );
+  
+  const filteredCategories = categories.filter(category => 
+    category.name.toLowerCase().includes(categorySearch.toLowerCase())
+  );
+  
+  const filteredUsers = users.filter(user => 
+    user.name.toLowerCase().includes(userSearch.toLowerCase()) ||
+    user.email.toLowerCase().includes(userSearch.toLowerCase()) ||
+    user.role.toLowerCase().includes(userSearch.toLowerCase())
+  );
+
+  return (
+    <div className="container mx-auto p-6">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-3xl font-bold">Admin Dashboard</h1>
+          <p className="text-muted-foreground">Manage your business data and settings</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 bg-secondary p-2 rounded-md">
+            <Shield size={16} className="text-muted-foreground" />
+            <span className="text-sm font-medium">Admin: {user?.name}</span>
+          </div>
+          <Button variant="outline" onClick={() => useAuthStore.getState().logout()}>
+            Logout
+          </Button>
+        </div>
+      </div>
+      
+      <Tabs defaultValue="dashboard" className="space-y-4">
+        <TabsList className="grid grid-cols-5 w-full">
+          <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+          <TabsTrigger value="products">Products</TabsTrigger>
+          <TabsTrigger value="categories">Categories</TabsTrigger>
+          <TabsTrigger value="users">Users</TabsTrigger>
+          <TabsTrigger value="sales">Sales</TabsTrigger>
+        </TabsList>
+        
+        {/* Dashboard Tab */}
+        <TabsContent value="dashboard" className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total Sales</CardTitle>
+                <DollarSign className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">${dashboardStats.totalSales.toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">All time sales</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Today's Sales</CardTitle>
+                <TrendingUp className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">${dashboardStats.todaySales.toFixed(2)}</div>
+                <p className="text-xs text-muted-foreground">{getTodaysSales().length} transactions</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Products</CardTitle>
+                <Package className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{dashboardStats.totalProducts}</div>
+                <p className="text-xs text-muted-foreground">{categories.length} categories</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Users</CardTitle>
+                <Users className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{dashboardStats.totalUsers}</div>
+                <p className="text-xs text-muted-foreground">Active accounts</p>
+              </CardContent>
+            </Card>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card className="col-span-1">
+              <CardHeader>
+                <CardTitle>Top Products</CardTitle>
+                <CardDescription>Best-selling products by revenue</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {dashboardStats.topProducts.length > 0 ? (
+                  <div className="space-y-2">
+                    {dashboardStats.topProducts.map((item, i) => (
+                      <div key={item.product.id} className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="font-medium text-muted-foreground w-6 text-center">{i + 1}.</div>
+                          <div>
+                            <div className="font-medium">{item.product.name}</div>
+                            <div className="text-sm text-muted-foreground">Sold: {item.quantity} {item.product.unit}</div>
+                          </div>
+                        </div>
+                        <div className="font-medium">${item.revenue.toFixed(2)}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-40">
+                    <ShoppingCart className="h-10 w-10 text-muted-foreground mb-2" />
+                    <p className="text-muted-foreground">No sales data available yet</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+            
+            <Card className="col-span-1">
+              <CardHeader>
+                <CardTitle>Recent Sales</CardTitle>
+                <CardDescription>Last 5 transactions</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {sales.length > 0 ? (
+                  <div className="space-y-2">
+                    {sales.slice(0, 5).map((sale) => (
+                      <div key={sale.id} className="flex items-center justify-between">
+                        <div>
+                          <div className="font-medium">{sale.saleNumber}</div>
+                          <div className="text-sm text-muted-foreground">
+                            {new Date(sale.createdAt).toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{sale.items.length} items</Badge>
+                          <span className="font-medium">${sale.total.toFixed(2)}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-40">
+                    <DollarSign className="h-10 w-10 text-muted-foreground mb-2" />
+                    <p className="text-muted-foreground">No sales data available yet</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+        
+        {/* Products Tab */}
+        <TabsContent value="products" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input 
+                className="pl-8" 
+                placeholder="Search products..." 
+                value={productSearch} 
+                onChange={(e) => setProductSearch(e.target.value)}
+              />
+            </div>
+            <Button onClick={() => setIsAddProductOpen(true)}>
+              <PackagePlus className="mr-2 h-4 w-4" />
+              Add Product
+            </Button>
+          </div>
+          
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>SKU / Barcode</TableHead>
+                  <TableHead className="text-right">Price</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredProducts.map((product) => (
+                  <TableRow key={product.id}>
+                    <TableCell className="font-medium">
+                      <div>
+                        {product.name}
+                        {product.description && (
+                          <p className="text-sm text-muted-foreground truncate max-w-[200px]">
+                            {product.description}
+                          </p>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {product.category?.name ? (
+                        <Badge style={{ backgroundColor: product.category.color || '#3B82F6' }} variant="secondary">
+                          {product.category.name}
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">No Category</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">
+                      <div>SKU: {product.sku}</div>
+                      {product.barcode && <div>UPC: {product.barcode}</div>}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      ${product.basePrice.toFixed(2)}
+                      {product.taxRate > 0 && (
+                        <div className="text-xs text-muted-foreground">
+                          +{product.taxRate}% tax
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={product.isActive ? "default" : "secondary"}>
+                        {product.isActive ? "Active" : "Inactive"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button size="icon" variant="ghost" onClick={() => editProduct(product)}>
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button size="icon" variant="ghost" onClick={() => confirmDeleteProduct(product.id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {filteredProducts.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-10">
+                      <div className="flex flex-col items-center justify-center text-muted-foreground">
+                        <Package className="h-10 w-10 mb-2" />
+                        <p>No products found</p>
+                        <Button
+                          variant="link"
+                          className="mt-2"
+                          onClick={() => setIsAddProductOpen(true)}
+                        >
+                          Add your first product
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+        
+        {/* Categories Tab */}
+        <TabsContent value="categories" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input 
+                className="pl-8" 
+                placeholder="Search categories..." 
+                value={categorySearch} 
+                onChange={(e) => setCategorySearch(e.target.value)}
+              />
+            </div>
+            <Button onClick={() => setIsAddCategoryOpen(true)}>
+              <Tag className="mr-2 h-4 w-4" />
+              Add Category
+            </Button>
+          </div>
+          
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Products</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Sort Order</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredCategories.map((category) => (
+                  <TableRow key={category.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-4 h-4 rounded-full"
+                          style={{ backgroundColor: category.color }}
+                        />
+                        <span className="font-medium">{category.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {products.filter(p => p.categoryId === category.id).length}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={category.isActive ? "default" : "secondary"}>
+                        {category.isActive ? "Active" : "Inactive"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{category.sortOrder}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button size="icon" variant="ghost" onClick={() => editCategory(category)}>
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button size="icon" variant="ghost" onClick={() => deleteCategory(category.id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {filteredCategories.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center py-10">
+                      <div className="flex flex-col items-center justify-center text-muted-foreground">
+                        <Tag className="h-10 w-10 mb-2" />
+                        <p>No categories found</p>
+                        <Button
+                          variant="link"
+                          className="mt-2"
+                          onClick={() => setIsAddCategoryOpen(true)}
+                        >
+                          Add your first category
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+        
+        {/* Users Tab */}
+        <TabsContent value="users" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input 
+                className="pl-8" 
+                placeholder="Search users..." 
+                value={userSearch} 
+                onChange={(e) => setUserSearch(e.target.value)}
+              />
+            </div>
+            <Button onClick={() => setIsAddUserOpen(true)}>
+              <UserPlus className="mr-2 h-4 w-4" />
+              Add User
+            </Button>
+          </div>
+          
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredUsers.map((user) => (
+                  <TableRow key={user.id}>
+                    <TableCell className="font-medium">{user.name}</TableCell>
+                    <TableCell>{user.email}</TableCell>
+                    <TableCell>
+                      <Badge variant={
+                        user.role === "ADMIN" ? "destructive" : 
+                        user.role === "MANAGER" ? "default" : 
+                        "secondary"
+                      }>
+                        {user.role}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={user.isActive ? "outline" : "secondary"}>
+                        {user.isActive ? "Active" : "Inactive"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button size="icon" variant="ghost" onClick={() => editUser(user)}>
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button size="icon" variant="ghost" onClick={() => deleteUser(user.id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+        
+        {/* Sales Tab */}
+        <TabsContent value="sales" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Sales Overview</CardTitle>
+              <CardDescription>Transaction history and analytics</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {sales.length > 0 ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <Card>
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm">Total Revenue</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">${getTotalSales().toFixed(2)}</div>
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm">Total Orders</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">{sales.length}</div>
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm">Average Order</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">
+                          ${(getTotalSales() / (sales.length || 1)).toFixed(2)}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                  
+                  <div className="rounded-md border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Sale #</TableHead>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Items</TableHead>
+                          <TableHead>Payment Method</TableHead>
+                          <TableHead className="text-right">Total</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {sales.slice(0, 10).map((sale) => (
+                          <TableRow key={sale.id}>
+                            <TableCell className="font-medium">{sale.saleNumber}</TableCell>
+                            <TableCell>{new Date(sale.createdAt).toLocaleString()}</TableCell>
+                            <TableCell>{sale.items.length} products</TableCell>
+                            <TableCell>
+                              {sale.payments.length > 0 && (
+                                <Badge variant="outline">
+                                  {sale.payments[0].method}
+                                </Badge>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right font-medium">
+                              ${sale.total.toFixed(2)}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button size="icon" variant="ghost">
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-40">
+                  <DollarSign className="h-10 w-10 text-muted-foreground mb-2" />
+                  <p className="text-muted-foreground">No sales data available yet</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+      
+      {/* Product Dialogs */}
+      <Dialog open={isAddProductOpen} onOpenChange={setIsAddProductOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Add New Product</DialogTitle>
+            <DialogDescription>
+              Create a new product to add to your inventory
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleProductSubmit}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <Label htmlFor="name">Product Name</Label>
+                  <Input
+                    id="name"
+                    value={productForm.name}
+                    onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="col-span-2">
+                  <Label htmlFor="description">Description</Label>
+                  <Textarea
+                    id="description"
+                    value={productForm.description}
+                    onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                    rows={3}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="sku">SKU</Label>
+                  <Input
+                    id="sku"
+                    value={productForm.sku}
+                    onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="barcode">Barcode</Label>
+                  <div className="flex space-x-2">
+                    <Input
+                      id="barcode"
+                      value={productForm.barcode}
+                      onChange={(e) => setProductForm({ ...productForm, barcode: e.target.value })}
+                    />
+                    <Button type="button" variant="outline" size="sm" onClick={generateBarcode}>
+                      <Scan className="h-4 w-4 mr-2" />
+                      Generate
+                    </Button>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="category">Category</Label>
+                  <Select
+                    value={productForm.categoryId}
+                    onValueChange={(value) => setProductForm({ ...productForm, categoryId: value })}
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="unit">Unit</Label>
+                  <Select
+                    value={productForm.unit}
+                    onValueChange={(value) => setProductForm({ ...productForm, unit: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Unit type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pcs">Pieces (pcs)</SelectItem>
+                      <SelectItem value="kg">Kilogram (kg)</SelectItem>
+                      <SelectItem value="g">Gram (g)</SelectItem>
+                      <SelectItem value="l">Liter (l)</SelectItem>
+                      <SelectItem value="ml">Milliliter (ml)</SelectItem>
+                      <SelectItem value="box">Box</SelectItem>
+                      <SelectItem value="pkg">Package</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="basePrice">Base Price ($)</Label>
+                  <Input
+                    id="basePrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={productForm.basePrice}
+                    onChange={(e) => setProductForm({ ...productForm, basePrice: parseFloat(e.target.value) })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="taxRate">Tax Rate (%)</Label>
+                  <Input
+                    id="taxRate"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={productForm.taxRate}
+                    onChange={(e) => setProductForm({ ...productForm, taxRate: parseFloat(e.target.value) })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="minStock">Minimum Stock</Label>
+                  <Input
+                    id="minStock"
+                    type="number"
+                    min="0"
+                    value={productForm.minStock}
+                    onChange={(e) => setProductForm({ ...productForm, minStock: parseInt(e.target.value) })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="maxStock">Maximum Stock</Label>
+                  <Input
+                    id="maxStock"
+                    type="number"
+                    min="0"
+                    value={productForm.maxStock}
+                    onChange={(e) => setProductForm({ ...productForm, maxStock: parseInt(e.target.value) })}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <Label htmlFor="imageUrl">Image URL</Label>
+                  <Input
+                    id="imageUrl"
+                    value={productForm.imageUrl}
+                    onChange={(e) => setProductForm({ ...productForm, imageUrl: e.target.value })}
+                    placeholder="https://example.com/image.jpg"
+                  />
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id="isActive"
+                    checked={productForm.isActive}
+                    onCheckedChange={(checked) => setProductForm({ ...productForm, isActive: checked })}
+                  />
+                  <Label htmlFor="isActive">Active</Label>
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsAddProductOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Product</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditProductOpen} onOpenChange={setIsEditProductOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Edit Product</DialogTitle>
+            <DialogDescription>
+              Update product information
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleProductSubmit}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <Label htmlFor="edit-name">Product Name</Label>
+                  <Input
+                    id="edit-name"
+                    value={productForm.name}
+                    onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="col-span-2">
+                  <Label htmlFor="edit-description">Description</Label>
+                  <Textarea
+                    id="edit-description"
+                    value={productForm.description}
+                    onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                    rows={3}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-sku">SKU</Label>
+                  <Input
+                    id="edit-sku"
+                    value={productForm.sku}
+                    onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-barcode">Barcode</Label>
+                  <div className="flex space-x-2">
+                    <Input
+                      id="edit-barcode"
+                      value={productForm.barcode}
+                      onChange={(e) => setProductForm({ ...productForm, barcode: e.target.value })}
+                    />
+                    <Button type="button" variant="outline" size="sm" onClick={generateBarcode}>
+                      <Scan className="h-4 w-4 mr-2" />
+                      Generate
+                    </Button>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="edit-category">Category</Label>
+                  <Select
+                    value={productForm.categoryId}
+                    onValueChange={(value) => setProductForm({ ...productForm, categoryId: value })}
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="edit-unit">Unit</Label>
+                  <Select
+                    value={productForm.unit}
+                    onValueChange={(value) => setProductForm({ ...productForm, unit: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Unit type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pcs">Pieces (pcs)</SelectItem>
+                      <SelectItem value="kg">Kilogram (kg)</SelectItem>
+                      <SelectItem value="g">Gram (g)</SelectItem>
+                      <SelectItem value="l">Liter (l)</SelectItem>
+                      <SelectItem value="ml">Milliliter (ml)</SelectItem>
+                      <SelectItem value="box">Box</SelectItem>
+                      <SelectItem value="pkg">Package</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="edit-basePrice">Base Price ($)</Label>
+                  <Input
+                    id="edit-basePrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={productForm.basePrice}
+                    onChange={(e) => setProductForm({ ...productForm, basePrice: parseFloat(e.target.value) })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-taxRate">Tax Rate (%)</Label>
+                  <Input
+                    id="edit-taxRate"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={productForm.taxRate}
+                    onChange={(e) => setProductForm({ ...productForm, taxRate: parseFloat(e.target.value) })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-minStock">Minimum Stock</Label>
+                  <Input
+                    id="edit-minStock"
+                    type="number"
+                    min="0"
+                    value={productForm.minStock}
+                    onChange={(e) => setProductForm({ ...productForm, minStock: parseInt(e.target.value) })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-maxStock">Maximum Stock</Label>
+                  <Input
+                    id="edit-maxStock"
+                    type="number"
+                    min="0"
+                    value={productForm.maxStock}
+                    onChange={(e) => setProductForm({ ...productForm, maxStock: parseInt(e.target.value) })}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <Label htmlFor="edit-imageUrl">Image URL</Label>
+                  <Input
+                    id="edit-imageUrl"
+                    value={productForm.imageUrl}
+                    onChange={(e) => setProductForm({ ...productForm, imageUrl: e.target.value })}
+                    placeholder="https://example.com/image.jpg"
+                  />
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id="edit-isActive"
+                    checked={productForm.isActive}
+                    onCheckedChange={(checked) => setProductForm({ ...productForm, isActive: checked })}
+                  />
+                  <Label htmlFor="edit-isActive">Active</Label>
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsEditProductOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Update Product</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Category Dialogs */}
+      <Dialog open={isAddCategoryOpen} onOpenChange={setIsAddCategoryOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add New Category</DialogTitle>
+            <DialogDescription>
+              Create a new category for organizing products
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCategorySubmit}>
+            <div className="grid gap-4 py-4">
+              <div>
+                <Label htmlFor="categoryName">Category Name</Label>
+                <Input
+                  id="categoryName"
+                  value={categoryForm.name}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="categoryColor">Color</Label>
+                <div className="flex gap-2 items-center">
+                  <div className="w-8 h-8 rounded-md" style={{ backgroundColor: categoryForm.color }}></div>
+                  <Input
+                    id="categoryColor"
+                    type="color"
+                    value={categoryForm.color}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, color: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="categoryIcon">Icon (optional)</Label>
+                <Input
+                  id="categoryIcon"
+                  value={categoryForm.icon}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, icon: e.target.value })}
+                  placeholder="icon-name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="sortOrder">Sort Order</Label>
+                <Input
+                  id="sortOrder"
+                  type="number"
+                  value={categoryForm.sortOrder}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, sortOrder: parseInt(e.target.value) })}
+                />
+              </div>
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="categoryActive"
+                  checked={categoryForm.isActive}
+                  onCheckedChange={(checked) => setCategoryForm({ ...categoryForm, isActive: checked })}
+                />
+                <Label htmlFor="categoryActive">Active</Label>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsAddCategoryOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Category</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditCategoryOpen} onOpenChange={setIsEditCategoryOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Category</DialogTitle>
+            <DialogDescription>
+              Update category information
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCategorySubmit}>
+            <div className="grid gap-4 py-4">
+              <div>
+                <Label htmlFor="edit-categoryName">Category Name</Label>
+                <Input
+                  id="edit-categoryName"
+                  value={categoryForm.name}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-categoryColor">Color</Label>
+                <div className="flex gap-2 items-center">
+                  <div className="w-8 h-8 rounded-md" style={{ backgroundColor: categoryForm.color }}></div>
+                  <Input
+                    id="edit-categoryColor"
+                    type="color"
+                    value={categoryForm.color}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, color: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit-categoryIcon">Icon (optional)</Label>
+                <Input
+                  id="edit-categoryIcon"
+                  value={categoryForm.icon}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, icon: e.target.value })}
+                  placeholder="icon-name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-sortOrder">Sort Order</Label>
+                <Input
+                  id="edit-sortOrder"
+                  type="number"
+                  value={categoryForm.sortOrder}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, sortOrder: parseInt(e.target.value) })}
+                />
+              </div>
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="edit-categoryActive"
+                  checked={categoryForm.isActive}
+                  onCheckedChange={(checked) => setCategoryForm({ ...categoryForm, isActive: checked })}
+                />
+                <Label htmlFor="edit-categoryActive">Active</Label>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsEditCategoryOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Update Category</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* User Dialogs */}
+      <Dialog open={isAddUserOpen} onOpenChange={setIsAddUserOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add New User</DialogTitle>
+            <DialogDescription>
+              Create a new user account
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUserSubmit}>
+            <div className="grid gap-4 py-4">
+              <div>
+                <Label htmlFor="userName">Full Name</Label>
+                <Input
+                  id="userName"
+                  value={userForm.name}
+                  onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="userEmail">Email Address</Label>
+                <Input
+                  id="userEmail"
+                  type="email"
+                  value={userForm.email}
+                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="userPassword">Password</Label>
+                <Input
+                  id="userPassword"
+                  type="password"
+                  value={userForm.password}
+                  onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="userConfirmPassword">Confirm Password</Label>
+                <Input
+                  id="userConfirmPassword"
+                  type="password"
+                  value={userForm.confirmPassword}
+                  onChange={(e) => setUserForm({ ...userForm, confirmPassword: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="userRole">Role</Label>
+                <Select
+                  value={userForm.role}
+                  onValueChange={(value: 'ADMIN' | 'MANAGER' | 'CASHIER') => setUserForm({ ...userForm, role: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ADMIN">Administrator</SelectItem>
+                    <SelectItem value="MANAGER">Manager</SelectItem>
+                    <SelectItem value="CASHIER">Cashier</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="userActive"
+                  checked={userForm.isActive}
+                  onCheckedChange={(checked) => setUserForm({ ...userForm, isActive: checked })}
+                />
+                <Label htmlFor="userActive">Active</Label>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsAddUserOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Create User</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditUserOpen} onOpenChange={setIsEditUserOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit User</DialogTitle>
+            <DialogDescription>
+              Update user information
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUserSubmit}>
+            <div className="grid gap-4 py-4">
+              <div>
+                <Label htmlFor="edit-userName">Full Name</Label>
+                <Input
+                  id="edit-userName"
+                  value={userForm.name}
+                  onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-userEmail">Email Address</Label>
+                <Input
+                  id="edit-userEmail"
+                  type="email"
+                  value={userForm.email}
+                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-userRole">Role</Label>
+                <Select
+                  value={userForm.role}
+                  onValueChange={(value: 'ADMIN' | 'MANAGER' | 'CASHIER') => setUserForm({ ...userForm, role: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ADMIN">Administrator</SelectItem>
+                    <SelectItem value="MANAGER">Manager</SelectItem>
+                    <SelectItem value="CASHIER">Cashier</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="edit-userActive"
+                  checked={userForm.isActive}
+                  onCheckedChange={(checked) => setUserForm({ ...userForm, isActive: checked })}
+                />
+                <Label htmlFor="edit-userActive">Active</Label>
+              </div>
+              <div>
+                <Label htmlFor="edit-userPassword">Reset Password (leave blank to keep current)</Label>
+                <Input
+                  id="edit-userPassword"
+                  type="password"
+                  value={userForm.password}
+                  onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                />
+              </div>
+              {userForm.password && (
+                <div>
+                  <Label htmlFor="edit-userConfirmPassword">Confirm New Password</Label>
+                  <Input
+                    id="edit-userConfirmPassword"
+                    type="password"
+                    value={userForm.confirmPassword}
+                    onChange={(e) => setUserForm({ ...userForm, confirmPassword: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsEditUserOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Update User</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

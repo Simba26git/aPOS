@@ -1,0 +1,58 @@
+/* Manager specific styles */
+.manager-specific-styles {
+  /* Typography */
+  --manager-primary-color: #047857;
+  --manager-accent-color: #059669;
+  --manager-background-color: #f0fdf4;
+  
+  /* Cards and containers */
+  .card {
+    border-left: 4px solid var(--manager-primary-color);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  }
+  
+  /* Headings */
+  h1, h2, h3, .card-title {
+    color: var(--manager-primary-color);
+  }
+  
+  /* Buttons */
+  .manager-button {
+    background-color: var(--manager-primary-color);
+    color: white;
+    border-radius: 0.375rem;
+    padding: 0.5rem 1rem;
+    font-weight: 500;
+    transition: background-color 0.2s;
+  }
+  
+  .manager-button:hover {
+    background-color: var(--manager-accent-color);
+  }
+  
+  /* Dashboard cards */
+  .manager-dashboard-card {
+    background: linear-gradient(to bottom right, white, var(--manager-background-color));
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+  }
+  
+  /* Tables */
+  table.manager-table thead {
+    background-color: var(--manager-primary-color);
+    color: white;
+  }
+  
+  table.manager-table tbody tr:hover {
+    background-color: var(--manager-background-color);
+  }
+  
+  /* Badge styling */
+  .manager-badge {
+    background-color: var(--manager-primary-color);
+    color: white;
+    padding: 0.25rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+  }
+}
